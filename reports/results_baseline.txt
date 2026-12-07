@@ -1,0 +1,48 @@
+
+=== Rules v1 (naive travel rule)
+        detector  flagged  true_pos  false_pos  missed  precision  recall
+           rules      135        90         45       0      0.667     1.0
+isolation forest      100        90         10       0      0.900     1.0
+          either      137        90         47       0      0.657     1.0
+
+Recall by fraud pattern
+                   rules  model
+pattern                        
+bot_farm             1.0    1.0
+hijacked             1.0    1.0
+playlist_stuffing    1.0    1.0
+
+Per-rule hits
+             rule  fired_on_fraud  fired_on_normal
+   DEVICE_SHARING              60                0
+    JUST_OVER_30S              90                0
+     REPEAT_PLAYS              15                0
+      HIGH_VOLUME              75                6
+        ALWAYS_ON              60                0
+IMPOSSIBLE_TRAVEL              15               39
+
+Model ranking quality (average precision): 1.0
+
+=== Rules v2 (tuned travel rule)
+        detector  flagged  true_pos  false_pos  missed  precision  recall
+           rules       96        90          6       0      0.938     1.0
+isolation forest      100        90         10       0      0.900     1.0
+          either      106        90         16       0      0.849     1.0
+
+Recall by fraud pattern
+                   rules  model
+pattern                        
+bot_farm             1.0    1.0
+hijacked             1.0    1.0
+playlist_stuffing    1.0    1.0
+
+Per-rule hits
+             rule  fired_on_fraud  fired_on_normal
+   DEVICE_SHARING              60                0
+    JUST_OVER_30S              90                0
+     REPEAT_PLAYS              15                0
+      HIGH_VOLUME              75                6
+        ALWAYS_ON              60                0
+IMPOSSIBLE_TRAVEL              15                0
+
+Model ranking quality (average precision): 1.0
