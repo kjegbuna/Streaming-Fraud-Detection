@@ -8,13 +8,14 @@ A detection pipeline for the trust and safety team of a fictional music streamin
 
 I've always been fascinated by music and the industry behind it. It's one of my deepest passions. I've gone out of my way to learn how to make my own music, and I study how distribution affects both listeners and artists. This project let me apply my technical background and sharpen my skills in a field that genuinely excites me. It also showed me that my interests and my work don't have to be separate.
 
-
+*All numbers are invented for this project. Results describe this simulation, not a forecast for a real platform.*
 
 ## Threat Model
 
 **PLATFORM**
 
 Headbop is a fictional music streaming service with two tiers. The free tier lets listeners play any song in the catalog, with ads between tracks. Free listeners can't add songs to a playlist and can't save music for later. The Premium tier removes ads and lets listeners build playlists. Premium listeners also get a personal listening dashboard, showing their most-played songs and artists, their listening hours, and a leaderboard that ranks songs and artists by the listener's own play counts. Headbop collects the monthly subscription revenue from Premium and free-tier ad revenue into a single royalty pool. Each artist's share of the pool depends on their share of total qualifying streams, and a play counts toward royalties only after it lasts at least 30 seconds. The catalog includes independent and label-signed artists, and Headbop's public charts are built from total play counts. This project models a small slice of the service: 2,000 tracks and 10,000 listener accounts over 30 days.
+
 
 
 
@@ -63,6 +64,55 @@ A stream is artificial when automation or coordinated accounts produce it to inf
 
 Catch at least 80 percent of bot-farm accounts while at least 70 percent of flagged accounts are truly fraudulent.
 
----
 
-*All numbers are invented for this project. Results describe this simulation, not a forecast for a real platform.*
+
+## Results
+
+The detector was tested on two synthetic datasets. The baseline dataset has 10,000 accounts and 90 fraudulent ones. The stealth dataset adds 40 stealth bots, for 130 fraudulent accounts in total. The fraud patterns are bot farms, playlist stuffing, hijacked accounts, and stealth bots.
+
+
+
+**BASELINE DATASET**
+
+| Detector | Flagged | True positives | False positives | Precision | Recall |
+| --- | --- | --- | --- | --- | --- |
+| Rules | 96 | 90 | 6 | 0.938 | 1.000 |
+| Isolation Forest | 100 | 90 | 10 | 0.900 | 1.000 |
+| Rules or model | 106 | 90 | 16 | 0.849 | 1.000 |
+
+The model ranks accounts well, with an average precision of 1.00. Every fraud pattern was caught by both the rules and the model.
+
+
+
+**STEALTH DATASET**
+
+The stealth bots show what a rules-only detector misses. With the first version of the rules, none of the 40 stealth bots were flagged. Adding a coordination rule (accounts that repeatedly play the same small set of tracks at the same time) and extra model features fixed this.
+
+| Detector | Flagged | True positives | False positives | Precision | Recall |
+| --- | --- | --- | --- | --- | --- |
+| Rules (with coordination) | 130 | 124 | 6 | 0.954 | 0.954 |
+| Isolation Forest (with extra features) | 150 | 130 | 20 | 0.867 | 1.000 |
+| Rules or model | 156 | 130 | 26 | 0.833 | 1.000 |
+
+Stealth bot recall was 0.85 for the rules and 1.00 for the model. The model's average precision on this dataset is 0.995.
+
+
+
+**ANALYST QUEUE**
+
+The triage script combines the rules and the model into one queue and ranks each account by severity:
+
+- **HIGH:** Flagged by both the rules and the model. On the baseline dataset, 90 accounts were HIGH, and all 90 were fraudulent. On the stealth dataset, 124 accounts were HIGH, and all 124 were fraudulent.
+- **LOW:** Flagged only by the model. On the baseline dataset, 16 accounts were LOW, and none were fraudulent. On the stealth dataset, 32 accounts were LOW, and 6 were fraudulent.
+
+
+
+**SUCCESS CRITERIA RESULTS**
+
+The project set two goals. The first was to catch at least 80 percent of bot-farm accounts. The detector caught 100 percent. The second was to make sure at least 70 percent of flagged accounts were truly fraudulent. The combined detector reached 85 percent precision on the baseline dataset and 83 percent on the stealth dataset, and the HIGH queue reached 100 percent precision on both.
+
+
+
+**LIMITATIONS**
+
+These results come from synthetic data that I generated, and real fraud may look different. The model was tuned to these patterns, so the numbers should be treated as a starting point rather than proof of performance on live traffic.
