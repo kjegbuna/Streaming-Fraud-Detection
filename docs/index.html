@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Streaming Fraud Detector Demo</title>
+<meta name="description" content="Interactive demo: detect fake streams on a simulated music platform with rules and an anomaly model.">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f3f0; --surface: #fcfcfb; --wash: #f0efec;
+    --ink: #0b0b0b; --ink-2: #52514e; --ink-3: #6b6a66;
+    --line: #e3e2dd; --grid: #ebeae6;
+    --s1: #2a78d6; --s2: #eb6834;
+    --crit: #d03b3b; --serious: #ec835a; --good: #0ca30c;
+    --focus: #2a78d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #121211; --surface: #1a1a19; --wash: #232321;
+      --ink: #f0efec; --ink-2: #c3c2b7; --ink-3: #9a998f;
+      --line: #2f2f2c; --grid: #2a2a28;
+      --s1: #3987e5; --s2: #d95926; --focus: #6da7ec;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #121211; --surface: #1a1a19; --wash: #232321;
+    --ink: #f0efec; --ink-2: #c3c2b7; --ink-3: #9a998f;
+    --line: #2f2f2c; --grid: #2a2a28;
+    --s1: #3987e5; --s2: #d95926; --focus: #6da7ec;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 56px; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  p { margin: 0; }
+  .sub { color: var(--ink-2); max-width: 70ch; }
+  .muted { color: var(--ink-3); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  header { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-bottom: 16px; }
+  .badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .badge { font-size: 12px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-2); background: var(--surface); }
+  button, select, input { font: inherit; color: inherit; }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer; font-size: 13px;
+  }
+  .btn:hover { background: var(--wash); }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+  .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+
+  /* Controls: one row above the content they scope */
+  .controls { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-end; }
+  .ctl { display: grid; gap: 6px; }
+  .ctl > .lbl { font-size: 12px; color: var(--ink-3); }
+  .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .seg button { border: 0; background: transparent; padding: 7px 12px; cursor: pointer; font-size: 13px; border-right: 1px solid var(--line); }
+  .seg button:last-child { border-right: 0; }
+  .seg button:hover { background: var(--wash); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+  .toggle { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; }
+  .toggle input { width: 16px; height: 16px; accent-color: var(--s1); }
+  .range { display: flex; align-items: center; gap: 10px; }
+  .range input[type=range] { width: 220px; max-width: 60vw; accent-color: var(--s1); }
+  .range output { min-width: 3ch; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+  .scenario { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13.5px; }
+
+  /* Stat tiles */
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  @media (min-width: 640px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+  @media (min-width: 960px) { .tiles { grid-template-columns: repeat(6, 1fr); } }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .tile .lbl { font-size: 12.5px; color: var(--ink-2); }
+  .tile .val { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; }
+  .tile .note { font-size: 12px; color: var(--ink-3); }
+
+  /* Rules */
+  details.rules > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .rule-grid { display: grid; gap: 4px 24px; margin-top: 10px; }
+  @media (min-width: 800px) { .rule-grid { grid-template-columns: 1fr 1fr; } }
+  .rule { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 8px; border-radius: 8px; }
+  .rule:hover { background: var(--wash); }
+  .rule input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--s1); }
+  .rule .txt { color: var(--ink-2); font-size: 13px; }
+  .rule .hits { font-size: 12.5px; color: var(--ink-3); }
+  .rule .hits .warn { color: var(--ink); font-weight: 600; }
+
+  /* Charts */
+  .charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  @media (min-width: 900px) { .charts { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); } }
+  .chart-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+  .chart-head p { color: var(--ink-2); font-size: 13px; }
+  .plot { position: relative; width: 100%; }
+  .plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin-top: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .key { width: 16px; height: 0; border-top: 2px solid; border-radius: 2px; }
+  .axis-text { fill: var(--ink-3); font-size: 11.5px; }
+  .label-text { fill: var(--ink); font-size: 13px; }
+  .value-text { fill: var(--ink); font-size: 12.5px; font-weight: 600; }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .bar { fill: var(--s1); }
+  .bar-hit:hover + .bar, .bar-group:hover .bar { opacity: 0.8; }
+  .line-p { stroke: var(--s1); fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .line-r { stroke: var(--s2); fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .dot-p { fill: var(--s1); stroke: var(--surface); stroke-width: 2; }
+  .dot-r { fill: var(--s2); stroke: var(--surface); stroke-width: 2; }
+  .marker { stroke: var(--ink-3); stroke-width: 1; }
+  .cross { stroke: var(--ink-3); stroke-width: 1; opacity: 0.6; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data th, table.data td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.data th { color: var(--ink-3); font-weight: 500; font-size: 12px; }
+  table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .tip {
+    position: fixed; z-index: 10; pointer-events: none; background: var(--surface); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 16px rgba(0,0,0,.12);
+    max-width: 240px;
+  }
+  .tip .big { font-weight: 650; font-size: 14px; }
+  .tip .row { display: flex; align-items: center; gap: 6px; }
+  .tip .k { width: 12px; border-top: 2px solid; }
+
+  /* Try this */
+  .try { display: grid; gap: 8px; }
+  @media (min-width: 800px) { .try { grid-template-columns: repeat(3, 1fr); } }
+  .try button { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .try button:hover { background: var(--wash); }
+  .try b { display: block; font-size: 13.5px; }
+  .try span { color: var(--ink-2); font-size: 12.5px; }
+
+  /* Alert queue */
+  .qhead { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .scroll { overflow-x: auto; }
+  table.q { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
+  table.q th { text-align: left; font-size: 12px; font-weight: 500; color: var(--ink-3); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.q td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.q tr.alert:hover td { background: var(--wash); }
+  table.q td.num { font-variant-numeric: tabular-nums; }
+  .acct { border: 0; background: none; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; font-size: 12px; white-space: nowrap; }
+  .chip svg { flex: none; }
+  .code { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; background: var(--wash); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin: 0 4px 4px 0; }
+  tr.detail td { background: var(--wash); }
+  .detail-grid { display: grid; gap: 16px; }
+  @media (min-width: 800px) { .detail-grid { grid-template-columns: 1.3fr 1fr; } }
+  .triage { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .triage .btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .key-answer { margin-top: 6px; font-size: 13px; }
+
+  footer { margin-top: 24px; color: var(--ink-3); font-size: 12.5px; }
+  footer a { color: var(--ink-2); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Streaming Fraud Detector</h1>
+      <p class="sub">A simulated music platform with 10,000 accounts and about 2.1 million plays. Fraudulent accounts are hidden in the data. Change the detector and see what it catches, what it misses, and who it wrongly flags.</p>
+    </div>
+    <div class="badges">
+      <span class="badge">All data is synthetic</span>
+      <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">Theme</button>
+    </div>
+  </header>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="ctl-h">
+      <h2 id="ctl-h" class="sr">Detector settings</h2>
+      <div class="controls">
+        <div class="ctl">
+          <span class="lbl" id="l-scen">Attack scenario</span>
+          <div class="seg" role="group" aria-labelledby="l-scen" id="seg-dataset">
+            <button type="button" data-v="baseline">Original attacks</button>
+            <button type="button" data-v="stealth">Plus stealth bots</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <span class="lbl" id="l-ver">Detector version</span>
+          <div class="seg" role="group" aria-labelledby="l-ver" id="seg-version">
+            <button type="button" data-v="v2">Version 2</button>
+            <button type="button" data-v="v3">Version 3 (adds coordination)</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <span class="lbl">Use</span>
+          <div style="display:flex; gap:16px; padding:6px 0">
+            <label class="toggle"><input type="checkbox" id="use-rules" checked> Rules</label>
+            <label class="toggle"><input type="checkbox" id="use-model" checked> Anomaly model</label>
+          </div>
+        </div>
+        <div class="ctl">
+          <label class="lbl" for="cut">Model flags its top N most unusual accounts</label>
+          <div class="range"><input type="range" id="cut" min="0" max="400" step="5" value="100"><output id="cut-out" for="cut">100</output></div>
+        </div>
+      </div>
+      <div class="scenario" id="scenario"></div>
+    </section>
+
+    <section aria-labelledby="try-h">
+      <h2 id="try-h" style="margin-bottom:8px">Try this</h2>
+      <div class="try" id="try"></div>
+    </section>
+
+    <section class="tiles" aria-label="Results" id="tiles"></section>
+
+    <section class="charts">
+      <div class="card">
+        <div class="chart-head">
+          <div><h2>Share of each attack caught</h2><p>Recall by fraud pattern, with the current settings.</p></div>
+          <button class="btn" type="button" data-table="t1" aria-pressed="false">View as table</button>
+        </div>
+        <div class="plot" id="c1"></div>
+        <div id="t1" hidden></div>
+      </div>
+      <div class="card">
+        <div class="chart-head">
+          <div><h2>What the model cutoff does</h2><p>Precision and recall as N grows. Click the chart to move the cutoff.</p></div>
+          <button class="btn" type="button" data-table="t2" aria-pressed="false">View as table</button>
+        </div>
+        <div class="plot" id="c2"></div>
+        <div class="legend" aria-hidden="false">
+          <span><i class="key" style="border-color:var(--s1)"></i> Precision (flagged accounts that are truly fraud)</span>
+          <span><i class="key" style="border-color:var(--s2)"></i> Recall (fraud accounts caught)</span>
+        </div>
+        <div id="t2" hidden></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <details class="rules" id="rules-box" open>
+        <summary>Detection rules</summary>
+        <p class="muted" style="margin-top:6px; font-size:13px">Turn rules on or off. The counts show how many fraudulent and how many normal accounts each rule fires on, whatever else is enabled.</p>
+        <div class="rule-grid" id="rule-grid"></div>
+      </details>
+    </section>
+
+    <section class="card">
+      <div class="qhead">
+        <div>
+          <h2>Alert queue</h2>
+          <p class="muted" style="font-size:13px" id="q-sub"></p>
+        </div>
+        <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:center">
+          <label class="toggle">Severity
+            <select id="sev-filter" style="border:1px solid var(--line); background:var(--surface); border-radius:8px; padding:5px 8px">
+              <option value="all">All</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option>
+            </select>
+          </label>
+          <label class="toggle"><input type="checkbox" id="reveal"> Reveal answer key</label>
+        </div>
+      </div>
+      <div class="scroll"><table class="q" id="queue"></table></div>
+      <div style="margin-top:10px; display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+        <button class="btn" type="button" id="more"></button>
+        <span class="muted" style="font-size:13px" id="triage-score"></span>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>High severity means rules and model agree. Medium means a specific rule fired alone. Low means only the model flagged it, or only the volume rule did. Real platforms are messier than this simulation, so treat these numbers as a ceiling and not a forecast.</p>
+    <p style="margin-top:6px">Rebuild the data with <span class="mono">./run_all.sh</span> and <span class="mono">python src/export_demo.py</span>.</p>
+  </footer>
+</main>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  "use strict";
+  var D = window.DEMO;
+  var RULE_BIT = {}; D.rules.forEach(function (r, i) { RULE_BIT[r.code] = i; });
+  var HV = 1 << RULE_BIT.HIGH_VOLUME, COORD = 1 << RULE_BIT.COORDINATED_TARGETING;
+  var PLURAL = { bot_farm: "Bot farm", playlist_stuffing: "Playlist stuffing", hijacked: "Hijacked accounts", stealth_bot: "Stealth bots" };
+  var SINGLE = { normal: "Normal account", bot_farm: "Bot farm", playlist_stuffing: "Playlist stuffing", hijacked: "Hijacked account", stealth_bot: "Stealth bot" };
+  var EVID = [
+    ["Plays per active day", "n1"], ["Accounts sharing its busiest device", "n0"], ["Plays lasting 30 to 35 seconds", "p"],
+    ["Plays between midnight and 6 a.m.", "p"], ["Quick country changes", "n0"], ["Quick repeats of the previous track", "p"],
+    ["Share of plays on its top track", "p"], ["Share of that track's listeners who focus on it", "p"], ["Devices used", "n0"]
+  ];
+  var SEV_ORDER = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+  var NS = "http://www.w3.org/2000/svg";
+
+  var state = {
+    dataset: "baseline", version: "v2", useRules: true, useModel: true, n: 100,
+    enabled: D.rules.map(function (r) { return r.code !== "IMPOSSIBLE_TRAVEL_NAIVE"; }),
+    filter: "all", reveal: false, showAll: false, open: null
+  };
+  var decisions = {};
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function svg(tag, attrs, text) {
+    var e = document.createElementNS(NS, tag);
+    if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function pct(x, d) { return x == null ? "n/a" : (x * 100).toFixed(d == null ? 1 : d) + "%"; }
+  function fmt(x, kind) {
+    if (kind === "p") return (x * 100).toFixed(1) + "%";
+    if (kind === "n1") return x.toFixed(1);
+    return String(Math.round(x));
+  }
+
+  /* ---------- computation ---------- */
+  function ctx() {
+    var ds = D.datasets[state.dataset];
+    var enabledMask = 0;
+    state.enabled.forEach(function (on, i) { if (on) enabledMask |= (1 << i); });
+    if (state.version === "v2") enabledMask &= ~COORD;
+    return { ds: ds, rows: ds.versions[state.version].rows, enabledMask: enabledMask,
+             fraudTotal: Object.keys(ds.fraud).reduce(function (a, k) { return a + ds.fraud[k]; }, 0) };
+  }
+  function flagsFor(row, c, n) {
+    var maskOn = row[5] & c.enabledMask;
+    var r = state.useRules && maskOn !== 0;
+    var m = state.useModel && row[0] < n;
+    return { r: r, m: m, maskOn: maskOn };
+  }
+  function evaluate(c, n) {
+    var flagged = 0, tp = 0, caught = {};
+    for (var i = 0; i < c.rows.length; i++) {
+      var row = c.rows[i], f = flagsFor(row, c, n);
+      if (f.r || f.m) {
+        flagged++;
+        if (row[3]) { tp++; var p = D.patterns[row[4]]; caught[p] = (caught[p] || 0) + 1; }
+      }
+    }
+    return { flagged: flagged, tp: tp, fp: flagged - tp, fn: c.fraudTotal - tp, caught: caught,
+             precision: flagged ? tp / flagged : null, recall: c.fraudTotal ? tp / c.fraudTotal : null };
+  }
+  function severity(f) {
+    if (f.r && f.m) return "HIGH";
+    if (f.r && f.maskOn !== HV) return "MEDIUM";
+    return "LOW";
+  }
+
+  /* ---------- controls ---------- */
+  function syncControls() {
+    [["seg-dataset", state.dataset], ["seg-version", state.version]].forEach(function (p) {
+      Array.prototype.forEach.call($(p[0]).children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === p[1])); });
+    });
+    $("use-rules").checked = state.useRules; $("use-model").checked = state.useModel;
+    $("cut").value = state.n; $("cut-out").textContent = state.n;
+    $("reveal").checked = state.reveal; $("sev-filter").value = state.filter;
+  }
+  function wireControls() {
+    $("seg-dataset").addEventListener("click", function (e) { var v = e.target.dataset && e.target.dataset.v; if (v) { state.dataset = v; state.open = null; render(); } });
+    $("seg-version").addEventListener("click", function (e) { var v = e.target.dataset && e.target.dataset.v; if (v) { state.version = v; state.open = null; render(); } });
+    $("use-rules").addEventListener("change", function (e) { state.useRules = e.target.checked; render(); });
+    $("use-model").addEventListener("change", function (e) { state.useModel = e.target.checked; render(); });
+    $("cut").addEventListener("input", function (e) { state.n = +e.target.value; render(); });
+    $("reveal").addEventListener("change", function (e) { state.reveal = e.target.checked; render(); });
+    $("sev-filter").addEventListener("change", function (e) { state.filter = e.target.value; state.showAll = false; render(); });
+    $("more").addEventListener("click", function () { state.showAll = !state.showAll; render(); });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-table]"), function (b) {
+      b.addEventListener("click", function () {
+        var t = $(b.dataset.table), on = t.hidden;
+        t.hidden = !on; b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "View as chart" : "View as table";
+        $(b.dataset.table === "t1" ? "c1" : "c2").hidden = on;
+        if (b.dataset.table === "t2") document.querySelector(".legend").hidden = on;
+      });
+    });
+    $("theme").addEventListener("click", function () {
+      var root = document.documentElement, cur = root.getAttribute("data-theme");
+      var dark = cur ? cur === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var next = dark ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("sfd-theme", next); } catch (e) {}
+    });
+    try { var t = localStorage.getItem("sfd-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+    window.addEventListener("resize", function () { drawCharts(); });
+  }
+
+  var PRESETS = [
+    { t: "See VPN false alarms", d: "Turn on the naive travel rule. Ordinary VPN users start getting flagged.",
+      f: function () { reset(); state.enabled[RULE_BIT.IMPOSSIBLE_TRAVEL_NAIVE] = true; } },
+    { t: "Meet the stealth bots", d: "Switch to the harder attack with the old detector. Recall falls.",
+      f: function () { reset(); state.dataset = "stealth"; } },
+    { t: "Upgrade the detector", d: "Version 3 with the cutoff at 150 catches the stealth bots.",
+      f: function () { reset(); state.dataset = "stealth"; state.version = "v3"; state.n = 150; } }
+  ];
+  function reset() {
+    state.dataset = "baseline"; state.version = "v2"; state.useRules = true; state.useModel = true; state.n = 100;
+    state.enabled = D.rules.map(function (r) { return r.code !== "IMPOSSIBLE_TRAVEL_NAIVE"; });
+    state.filter = "all"; state.open = null; state.showAll = false;
+  }
+  function buildPresets() {
+    var box = $("try");
+    PRESETS.forEach(function (p) {
+      var b = el("button"); b.type = "button";
+      b.appendChild(el("b", null, p.t)); b.appendChild(el("span", null, p.d));
+      b.addEventListener("click", function () { p.f(); render(); });
+      box.appendChild(b);
+    });
+  }
+
+  /* ---------- render ---------- */
+  var cache = {};
+  function render() {
+    var c = ctx(); cache.c = c; cache.res = evaluate(c, state.n);
+    syncControls();
+    var fraudRate = (c.fraudTotal / c.ds.accounts * 100).toFixed(1);
+    var parts = Object.keys(c.ds.fraud).filter(function (k) { return c.ds.fraud[k] > 0; })
+      .map(function (k) { return c.ds.fraud[k] + " " + PLURAL[k].toLowerCase(); });
+    $("scenario").textContent = c.fraudTotal + " of " + c.ds.accounts.toLocaleString() + " accounts are fraudulent (" + fraudRate + "%): " + parts.join(", ") + ".";
+    renderTiles(); renderRules(c); drawCharts(); renderQueue(c);
+  }
+  function renderTiles() {
+    var r = cache.res, box = $("tiles"); box.textContent = "";
+    [["Flagged", r.flagged.toLocaleString(), "accounts"], ["Fraud caught", r.tp.toLocaleString(), "of " + cache.c.fraudTotal],
+     ["False alarms", r.fp.toLocaleString(), "real users flagged"], ["Fraud missed", r.fn.toLocaleString(), "got through"],
+     ["Precision", pct(r.precision), "flags that were right"], ["Recall", pct(r.recall), "fraud that was caught"]]
+    .forEach(function (t) {
+      var d = el("div", { "class": "tile" });
+      d.appendChild(el("div", { "class": "lbl" }, t[0])); d.appendChild(el("div", { "class": "val" }, t[1])); d.appendChild(el("div", { "class": "note" }, t[2]));
+      box.appendChild(d);
+    });
+  }
+  function renderRules(c) {
+    var grid = $("rule-grid"); grid.textContent = "";
+    D.rules.forEach(function (rule, i) {
+      if (rule.code === "COORDINATED_TARGETING" && state.version === "v2") return;
+      var fr = 0, nm = 0;
+      c.rows.forEach(function (row) { if (row[5] & (1 << i)) { if (row[3]) fr++; else nm++; } });
+      var lab = el("label", { "class": "rule" });
+      var cb = el("input", { type: "checkbox" }); cb.checked = state.enabled[i];
+      cb.addEventListener("change", function () { state.enabled[i] = cb.checked; render(); });
+      lab.appendChild(cb);
+      var right = el("div");
+      right.appendChild(el("span", { "class": "code" }, rule.code));
+      right.appendChild(el("div", { "class": "txt" }, rule.text));
+      var hits = el("div", { "class": "hits" });
+      hits.appendChild(document.createTextNode("Fires on " + fr + " fraud accounts and "));
+      var w = el("span", nm ? { "class": "warn" } : null, nm + " normal accounts" + (nm ? " (false alarms)" : ""));
+      hits.appendChild(w); right.appendChild(hits);
+      lab.appendChild(right); grid.appendChild(lab);
+    });
+  }
+
+  /* ---------- charts ---------- */
+  function drawCharts() { if (!cache.c) return; drawBars(); drawLines(); tables(); }
+  function barPath(x0, y, w, h) {
+    var r = Math.min(4, w, h / 2);
+    return "M" + x0 + "," + y + "H" + (x0 + w - r) + "Q" + (x0 + w) + "," + y + " " + (x0 + w) + "," + (y + r) +
+           "V" + (y + h - r) + "Q" + (x0 + w) + "," + (y + h) + " " + (x0 + w - r) + "," + (y + h) + "H" + x0 + "Z";
+  }
+  function drawBars() {
+    var host = $("c1"); host.textContent = "";
+    var W = Math.max(host.clientWidth, 280), c = cache.c, res = cache.res;
+    var pats = Object.keys(c.ds.fraud).filter(function (k) { return c.ds.fraud[k] > 0; });
+    var labelW = W < 420 ? 112 : 140, rightPad = 96, rowH = 42, top = 6, axisH = 24;
+    var H = top + pats.length * rowH + axisH, plotW = W - labelW - rightPad;
+    var s = svg("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img",
+      "aria-label": "Share of each fraud pattern caught: " + pats.map(function (p) { return PLURAL[p] + " " + pct((res.caught[p] || 0) / c.ds.fraud[p], 0); }).join(", ") });
+    [0, 0.5, 1].forEach(function (g) {
+      var x = labelW + g * plotW;
+      s.appendChild(svg("line", { x1: x, x2: x, y1: top, y2: H - axisH, "class": "gridline" }));
+      s.appendChild(svg("text", { x: x, y: H - 6, "text-anchor": g === 0 ? "start" : g === 1 ? "end" : "middle", "class": "axis-text" }, Math.round(g * 100) + "%"));
+    });
+    pats.forEach(function (p, i) {
+      var tot = c.ds.fraud[p], got = res.caught[p] || 0, share = got / tot, y = top + i * rowH + (rowH - 22) / 2;
+      var g = svg("g", { "class": "bar-group", tabindex: "0" });
+      g.appendChild(svg("text", { x: 0, y: y + 15, "class": "label-text" }, PLURAL[p]));
+      var w = share * plotW;
+      if (w > 0) g.appendChild(svg("path", { d: barPath(labelW, y, Math.max(w, 2), 22), "class": "bar" }));
+      g.appendChild(svg("text", { x: labelW + w + 8, y: y + 15, "class": "value-text" }, pct(share, 0) + " (" + got + " of " + tot + ")"));
+      var hit = svg("rect", { x: 0, y: top + i * rowH, width: W, height: rowH, fill: "transparent" });
+      g.appendChild(hit);
+      function show(ev) {
+        showTip(ev, g, "<strong class='big'>" + pct(share, 1) + "</strong> caught", PLURAL[p] + ": " + got + " of " + tot + " accounts");
+      }
+      hit.addEventListener("pointermove", show); hit.addEventListener("pointerleave", hideTip);
+      g.addEventListener("focus", function () { var b = g.getBoundingClientRect(); show({ clientX: b.left + 40, clientY: b.top }); }); g.addEventListener("blur", hideTip);
+      s.appendChild(g);
+    });
+    host.appendChild(s);
+  }
+  function sweep() {
+    var c = cache.c, pts = [];
+    for (var n = 0; n <= 400; n += 5) { var r = evaluate(c, n); pts.push({ n: n, p: r.precision, r: r.recall, flagged: r.flagged, fp: r.fp }); }
+    return pts;
+  }
+  function drawLines() {
+    var host = $("c2"); host.textContent = "";
+    var W = Math.max(host.clientWidth, 280), H = 260, m = { l: 44, r: 14, t: 12, b: 32 };
+    var pw = W - m.l - m.r, ph = H - m.t - m.b, pts = sweep();
+    var X = function (n) { return m.l + n / 400 * pw; }, Y = function (v) { return m.t + (1 - v) * ph; };
+    var s = svg("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img",
+      "aria-label": "Precision and recall as the model cutoff N grows from 0 to 400. Current cutoff " + state.n + ": precision " + pct(cache.res.precision) + ", recall " + pct(cache.res.recall) + "." });
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (g) {
+      s.appendChild(svg("line", { x1: m.l, x2: W - m.r, y1: Y(g), y2: Y(g), "class": "gridline" }));
+      s.appendChild(svg("text", { x: m.l - 8, y: Y(g) + 4, "text-anchor": "end", "class": "axis-text" }, Math.round(g * 100) + "%"));
+    });
+    [0, 100, 200, 300, 400].forEach(function (n) {
+      s.appendChild(svg("text", { x: X(n), y: H - 10, "text-anchor": n === 0 ? "start" : n === 400 ? "end" : "middle", "class": "axis-text" }, n));
+    });
+    function path(key) {
+      var d = "", pen = false;
+      pts.forEach(function (q) { var v = q[key]; if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + X(q.n).toFixed(1) + "," + Y(v).toFixed(1); pen = true; });
+      return d;
+    }
+    s.appendChild(svg("path", { d: path("p"), "class": "line-p" }));
+    s.appendChild(svg("path", { d: path("r"), "class": "line-r" }));
+    var cur = evaluate(cache.c, state.n);
+    s.appendChild(svg("line", { x1: X(state.n), x2: X(state.n), y1: m.t, y2: m.t + ph, "class": "marker" }));
+    if (cur.precision != null) s.appendChild(svg("circle", { cx: X(state.n), cy: Y(cur.precision), r: 5, "class": "dot-p" }));
+    if (cur.recall != null) s.appendChild(svg("circle", { cx: X(state.n), cy: Y(cur.recall), r: 5, "class": "dot-r" }));
+    var cross = svg("line", { y1: m.t, y2: m.t + ph, "class": "cross", visibility: "hidden" }); s.appendChild(cross);
+    var ov = svg("rect", { x: m.l, y: m.t, width: pw, height: ph, fill: "transparent", style: "cursor:pointer" }); s.appendChild(ov);
+    function nearest(ev) {
+      var b = s.getBoundingClientRect(), x = (ev.clientX - b.left) * (W / b.width) - m.l;
+      return Math.max(0, Math.min(400, Math.round(x / pw * 80) * 5));
+    }
+    ov.addEventListener("pointermove", function (ev) {
+      var n = nearest(ev), q = pts[n / 5];
+      cross.setAttribute("x1", X(n)); cross.setAttribute("x2", X(n)); cross.setAttribute("visibility", "visible");
+      var tip = $("tip"); tip.textContent = "";
+      tip.appendChild(el("div", { "class": "big" }, "Top " + n + " accounts"));
+      [["Precision", "var(--s1)", q.p == null ? "n/a" : pct(q.p)], ["Recall", "var(--s2)", pct(q.r)]].forEach(function (r) {
+        var row = el("div", { "class": "row" }); var k = el("i", { "class": "k" }); k.style.borderColor = r[1];
+        row.appendChild(k); row.appendChild(el("span", null, r[0] + " ")); row.appendChild(el("strong", null, r[2])); tip.appendChild(row);
+      });
+      tip.appendChild(el("div", { "class": "muted" }, q.flagged + " flagged, " + q.fp + " false alarms"));
+      placeTip(ev);
+    });
+    ov.addEventListener("pointerleave", function () { cross.setAttribute("visibility", "hidden"); hideTip(); });
+    ov.addEventListener("click", function (ev) { state.n = nearest(ev); render(); });
+    host.appendChild(s);
+  }
+  function tables() {
+    var c = cache.c, res = cache.res, t1 = $("t1"); t1.textContent = "";
+    var tb = el("table", { "class": "data" }), th = el("tr");
+    ["Fraud pattern", "Caught", "Total", "Recall"].forEach(function (h, i) { th.appendChild(el("th", i ? { "class": "num" } : null, h)); });
+    tb.appendChild(th);
+    Object.keys(c.ds.fraud).filter(function (k) { return c.ds.fraud[k] > 0; }).forEach(function (p) {
+      var tr = el("tr"), got = res.caught[p] || 0;
+      tr.appendChild(el("td", null, PLURAL[p])); tr.appendChild(el("td", { "class": "num" }, got)); tr.appendChild(el("td", { "class": "num" }, c.ds.fraud[p]));
+      tr.appendChild(el("td", { "class": "num" }, pct(got / c.ds.fraud[p], 1))); tb.appendChild(tr);
+    });
+    t1.appendChild(tb);
+    var t2 = $("t2"); t2.textContent = "";
+    var tb2 = el("table", { "class": "data" }), h2 = el("tr");
+    ["Top N", "Flagged", "False alarms", "Precision", "Recall"].forEach(function (h, i) { h2.appendChild(el("th", i ? { "class": "num" } : null, h)); });
+    tb2.appendChild(h2);
+    sweep().filter(function (q) { return q.n % 50 === 0; }).forEach(function (q) {
+      var tr = el("tr");
+      [q.n, q.flagged, q.fp, q.p == null ? "n/a" : pct(q.p), pct(q.r)].forEach(function (v, i) { tr.appendChild(el("td", i ? { "class": "num" } : null, v)); });
+      tb2.appendChild(tr);
+    });
+    t2.appendChild(tb2);
+  }
+
+  /* ---------- tooltip ---------- */
+  function showTip(ev, anchor, strong, text) {
+    var tip = $("tip"); tip.textContent = "";
+    var d = el("div"); var b = el("strong", { "class": "big" }, strong.replace(/<[^>]+>/g, "")); d.appendChild(b); tip.appendChild(d);
+    tip.appendChild(el("div", { "class": "muted" }, text)); placeTip(ev);
+  }
+  function placeTip(ev) {
+    var tip = $("tip"); tip.hidden = false;
+    var x = ev.clientX + 14, y = ev.clientY + 14, w = tip.offsetWidth, h = tip.offsetHeight;
+    if (x + w > window.innerWidth - 8) x = ev.clientX - w - 14;
+    if (y + h > window.innerHeight - 8) y = ev.clientY - h - 14;
+    tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+  }
+  function hideTip() { $("tip").hidden = true; }
+
+  /* ---------- alert queue ---------- */
+  function sevChip(sev) {
+    var chip = el("span", { "class": "chip" });
+    var colors = { HIGH: "var(--crit)", MEDIUM: "var(--serious)", LOW: "var(--ink-3)" };
+    var s = svg("svg", { width: 10, height: 10, viewBox: "0 0 10 10", "aria-hidden": "true" });
+    if (sev === "HIGH") s.appendChild(svg("path", { d: "M5 0.5L9.5 9H0.5Z", fill: colors[sev] }));
+    else if (sev === "MEDIUM") s.appendChild(svg("path", { d: "M5 0.5L9.5 5L5 9.5L0.5 5Z", fill: colors[sev] }));
+    else s.appendChild(svg("circle", { cx: 5, cy: 5, r: 4, fill: colors[sev] }));
+    chip.appendChild(s); chip.appendChild(document.createTextNode(sev.charAt(0) + sev.slice(1).toLowerCase()));
+    return chip;
+  }
+  function renderQueue(c) {
+    var alerts = [];
+    c.rows.forEach(function (row) {
+      var f = flagsFor(row, c, state.n);
+      if (f.r || f.m) alerts.push({ row: row, f: f, sev: severity(f) });
+    });
+    alerts.sort(function (a, b) { return SEV_ORDER[a.sev] - SEV_ORDER[b.sev] || b.row[2] - a.row[2]; });
+    alerts.forEach(function (a, i) { a.id = "ALERT-" + String(i + 1).padStart(4, "0"); });
+    var counts = { HIGH: 0, MEDIUM: 0, LOW: 0 }, fraudBy = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+    alerts.forEach(function (a) { counts[a.sev]++; if (a.row[3]) fraudBy[a.sev]++; });
+    $("q-sub").textContent = alerts.length + " alerts: " + counts.HIGH + " high, " + counts.MEDIUM + " medium, " + counts.LOW + " low. " +
+      (state.reveal ? "Truly fraud: " + fraudBy.HIGH + " high, " + fraudBy.MEDIUM + " medium, " + fraudBy.LOW + " low." : "Reveal the answer key to see how well severity predicts fraud.");
+    var list = alerts.filter(function (a) { return state.filter === "all" || a.sev === state.filter; });
+    var shown = state.showAll ? list : list.slice(0, 25);
+    var t = $("queue"); t.textContent = "";
+    var head = el("tr");
+    ["Alert", "Account", "Severity", "Why it was flagged", "Model score"].concat(state.reveal ? ["Answer key"] : []).forEach(function (h, i) { head.appendChild(el("th", null, h)); });
+    t.appendChild(head);
+    if (!shown.length) { var er = el("tr"); var ec = el("td", { colspan: 6 }, "Nothing is flagged with these settings."); er.appendChild(ec); t.appendChild(er); }
+    shown.forEach(function (a) {
+      var id = a.row[1], key = state.dataset + ":" + id, tr = el("tr", { "class": "alert" });
+      tr.appendChild(el("td", { "class": "mono" }, a.id));
+      var tdA = el("td"), btn = el("button", { "class": "acct", type: "button", "aria-expanded": String(state.open === id) }, String(id));
+      btn.addEventListener("click", function () { state.open = state.open === id ? null : id; renderQueue(cache.c); });
+      tdA.appendChild(btn);
+      if (decisions[key]) tdA.appendChild(el("div", { "class": "muted", style: "font-size:12px" }, "You: " + decisions[key]));
+      tr.appendChild(tdA);
+      var tdS = el("td"); tdS.appendChild(sevChip(a.sev)); tr.appendChild(tdS);
+      var tdW = el("td");
+      D.rules.forEach(function (r, i) { if (a.f.maskOn & (1 << i)) tdW.appendChild(el("span", { "class": "code" }, r.code)); });
+      if (a.f.m && !a.f.r) tdW.appendChild(el("span", { "class": "muted" }, "Model only: unusual overall pattern"));
+      else if (a.f.m) tdW.appendChild(el("span", { "class": "muted" }, " + model agrees"));
+      tr.appendChild(tdW);
+      tr.appendChild(el("td", { "class": "num" }, a.row[2].toFixed(3)));
+      if (state.reveal) tr.appendChild(el("td", null, SINGLE[D.patterns[a.row[4]]]));
+      t.appendChild(tr);
+      if (state.open === id) t.appendChild(detailRow(a, key));
+    });
+    var more = $("more");
+    more.hidden = list.length <= 25;
+    more.textContent = state.showAll ? "Show fewer" : "Show all " + list.length + " alerts";
+    scoreTriage(c);
+  }
+  function detailRow(a, key) {
+    var c = cache.c, id = a.row[1], ev = c.ds.evidence[String(id)], med = c.ds.normalMedian;
+    var tr = el("tr", { "class": "detail" }), td = el("td", { colspan: state.reveal ? 6 : 5 }), g = el("div", { "class": "detail-grid" });
+    var left = el("div"), tb = el("table", { "class": "data" }), h = el("tr");
+    ["Measure", "This account", "Typical account"].forEach(function (x, i) { h.appendChild(el("th", i ? { "class": "num" } : null, x)); });
+    tb.appendChild(h);
+    EVID.forEach(function (e, i) {
+      var r = el("tr"); r.appendChild(el("td", null, e[0]));
+      r.appendChild(el("td", { "class": "num" }, ev ? fmt(ev[i], e[1]) : "n/a")); r.appendChild(el("td", { "class": "num" }, fmt(med[i], e[1])));
+      tb.appendChild(r);
+    });
+    left.appendChild(tb);
+    var right = el("div");
+    right.appendChild(el("strong", null, "Your triage decision"));
+    var bar = el("div", { "class": "triage" });
+    ["Benign", "Suspicious", "Confirmed fraud"].forEach(function (d) {
+      var b = el("button", { "class": "btn", type: "button", "aria-pressed": String(decisions[key] === d) }, d);
+      b.addEventListener("click", function () { decisions[key] = d; renderQueue(cache.c); });
+      bar.appendChild(b);
+    });
+    right.appendChild(bar);
+    right.appendChild(el("p", { "class": "muted", style: "font-size:13px" }, "Compare the account's numbers with a typical account, decide, then reveal the answer key to check yourself."));
+    if (state.reveal) right.appendChild(el("p", { "class": "key-answer" }, "Answer key: " + SINGLE[D.patterns[a.row[4]]] + (a.row[3] ? " (fraud)" : "")));
+    g.appendChild(left); g.appendChild(right); td.appendChild(g); tr.appendChild(td);
+    return tr;
+  }
+  function scoreTriage(c) {
+    var n = 0, ok = 0, prefix = state.dataset + ":";
+    c.rows.forEach(function (row) {
+      var d = decisions[prefix + row[1]]; if (!d) return;
+      n++; if ((d === "Benign") === !row[3]) ok++;
+    });
+    $("triage-score").textContent = !n ? "Open an alert and record a decision to practice triage." :
+      state.reveal ? n + " decisions recorded, " + ok + " agree with the answer key." : n + " decision" + (n > 1 ? "s" : "") + " recorded. Reveal the answer key to check them.";
+  }
+
+  buildPresets(); wireControls(); render();
+})();
+</script>
+</body>
+</html>
