@@ -4,11 +4,12 @@ A detection pipeline for the trust and safety team of a fictional music streamin
 
 > **Live demo:** https://kjegbuna.github.io/Streaming-Fraud-Detection/
 
+*All numbers are invented for this project. Results describe this simulation, not a forecast for a real platform.*
+
 ## Why I Built This
 
 I've always been fascinated by music and the industry behind it. It's one of my deepest passions. I've gone out of my way to learn how to make my own music, and I study how distribution affects both listeners and artists. This project let me apply my technical background and sharpen my skills in a field that genuinely excites me. It also showed me that my interests and my work don't have to be separate.
 
-*All numbers are invented for this project. Results describe this simulation, not a forecast for a real platform.*
 
 ## Threat Model
 
