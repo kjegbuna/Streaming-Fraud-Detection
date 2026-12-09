@@ -2,7 +2,7 @@
 
 A detection pipeline for the trust and safety team of a fictional music streaming platform. It analyzes activity across listener accounts and streamed songs, flags accounts whose streams look artificial (bot farms, playlist stuffing, and hijacked accounts), and ranks the alerts so an analyst can review them. The pipeline does not remove streams or songs itself. Analysts decide what happens next, such as withholding royalties or suspending accounts, because fake streams take money from real artists and a wrong decision can hurt a real listener.
 
-🔗 **Live demo:** https://kjegbuna.github.io/Streaming-Fraud-Detection/
+> 🔗 **Live demo:** https://kjegbuna.github.io/Streaming-Fraud-Detection/
 
 ## Why I Built This
 
