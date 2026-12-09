@@ -31,6 +31,8 @@ def build_queue(f, coordination=False, contamination=0.01):
     scoring = score_accounts(f, features=features, contamination=contamination)
 
     merged = rules_out.merge(scoring, on="account_id")
+    if "is_fraud" not in merged.columns:
+        merged = merged.merge(f[["account_id", "is_fraud"]], on="account_id")
     merged["severity"] = merged.apply(severity, axis=1)
     queue = merged[merged["rule_flag"].astype(bool) | merged["model_flag"].astype(bool)].copy()
     queue["rank"] = queue["severity"].map(SEVERITY_RANK)
@@ -50,8 +52,14 @@ if __name__ == "__main__":
     cols = [c for c in cols if c in queue.columns]
     queue[cols].to_csv(f"reports/alert_queue{suffix}.csv", index=False)
 
-    print(f"Alert queue{suffix}: {len(queue)} accounts")
-    print(queue["severity"].value_counts().to_string())
-    if "is_fraud" in queue.columns:
-        print("Fraud accounts in queue by severity:")
-        print(queue.groupby("severity")["is_fraud"].sum().to_string())
+    print("Alert queue" + suffix + ": " + str(len(queue)) + " accounts")
+
+    summary = queue.groupby("severity").agg(
+        accounts=("account_id", "count"),
+        fraud=("is_fraud", "sum"),
+    )
+    summary["precision"] = (summary["fraud"] / summary["accounts"]).round(3)
+    print(summary.to_string())
+
+    total_fraud = int(f["is_fraud"].sum())
+    print("Total fraud in queue: " + str(int(queue["is_fraud"].sum())) + " of " + str(total_fraud))
